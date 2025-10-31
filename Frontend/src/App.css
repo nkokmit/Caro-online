@@ -1,0 +1,23 @@
+:root { --cell: 2.4rem; --gap: 6px; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, Arial, sans-serif; background: #f7f7f7; color: #222; }
+
+.center { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.panel { width: 360px; max-width: 95vw; background:#fff; border:1px solid #e5e5e5; border-radius:12px; padding:16px; display:grid; gap:10px; }
+.panel h2 { margin: 0 0 6px; }
+.panel label { font-size: 12px; color:#666; }
+.panel input, .panel select { padding:8px 10px; border:1px solid #ddd; border-radius:8px; background:#fafafa; }
+.btn { padding:8px 12px; border:1px solid #111; background:#111; color:#fff; border-radius:8px; cursor:pointer; }
+.row { display:flex; gap:8px; }
+.error { color:#d00; font-size:12px; }
+
+.page { padding:16px; }
+.toolbar { display:flex; gap:16px; align-items:center; margin-bottom:12px; font-size:14px; }
+
+.board { display:grid; gap: var(--gap); width:fit-content; }
+.cell { width:var(--cell); height:var(--cell); display:grid; place-items:center; border:1px solid #ddd; border-radius:6px; background:#fff; font-weight:700; }
+.cell:hover { background:#f5f5f5; }
+.cell-x { color:#2563eb; }
+.cell-o { color:#dc2626; }
+
+@media (max-width: 900px) { :root { --cell: 2.1rem; } }
