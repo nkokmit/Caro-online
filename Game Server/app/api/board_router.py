@@ -1,7 +1,8 @@
-# app/routers/board_router.py
 import json
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Optional, List, Dict, Any
+from pydantic import BaseModel
 
 from app.core.db import get_session
 from app.repos.board_repo import BoardRepo
@@ -10,7 +11,17 @@ from app.repos.match_repo import MatchRepo
 from app.services.match_service import MatchService
 from app.services.ai_service import AIService
 from app.ws.ws_manager import manager
-from app.utils.deps import match_lock  # khoá tuần tự theo match_id
+from app.utils.deps import match_lock
+from app.utils.ai_rules import infer_turn_from_board
+
+# --- HÀM TÍNH DIFF (ĐÃ XÓA) ---
+# def find_move_diff(...):
+#     ...
+
+# --- MODEL BODY MỚI ---
+class UserMoveRequest(BaseModel):
+    board: List[List[str]]
+    seq: Optional[int] = None
 
 router = APIRouter(prefix="/board", tags=["board"])
 
@@ -20,22 +31,20 @@ async def get_board(match_id: int, ses: AsyncSession = Depends(get_session)):
     if not st:
         raise HTTPException(404, "Board state not found")
     board = json.loads(st.board_data)
+    turn = infer_turn_from_board(board)
     return {
         "match_id": match_id,
         "size": len(board),
         "board": board,
-        "turn": "user",
+        "turn": turn,
         "seq": st.id,
     }
 
 @router.post("/{match_id}/move/user")
-async def user_move(match_id: int, body: dict, ses: AsyncSession = Depends(get_session)):
-    r, c = body.get("r"), body.get("c")
-    # optional optimistic concurrency
-    client_seq = body.get("seq")  # client có thể gửi seq hiện có
-
-    if r is None or c is None:
-        raise HTTPException(400, "Missing r,c")
+async def user_move(match_id: int, body: UserMoveRequest, ses: AsyncSession = Depends(get_session)):
+    
+    client_board = body.board
+    client_seq = body.seq
 
     async with match_lock(match_id):
         bs = BoardService(BoardRepo(ses))
@@ -43,57 +52,61 @@ async def user_move(match_id: int, body: dict, ses: AsyncSession = Depends(get_s
         m = await mr.get(match_id)
         if not m:
             raise HTTPException(404, "Match not found")
-
-        # (tuỳ chọn) từ chối nếu client_seq cũ hơn DB hiện tại
+        
+   
+        current_state = await bs.get_current_state_model(match_id)
+        if not current_state:
+             raise HTTPException(404, "Match has no board state")
+        
         if client_seq is not None:
-            cur = await BoardRepo(ses).get_current(match_id)
-            if cur and cur.id > int(client_seq):
+            if current_state.id > int(client_seq):
                 raise HTTPException(status_code=409, detail="Outdated seq")
 
-        # 1) Người chơi đi (X)
-        board, winner, seq = await bs.apply_user_move(match_id, r, c)
+        try:
+            board, winner, seq = await bs.save_board_state(match_id, client_board)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
-        # *** FIX QUAN TRỌNG: Commit TRƯỚC khi broadcast ***
+      
+
+        if winner:
+            await MatchService(ses).end_match(match_id, winner)
+        
         await ses.commit()
 
         await manager.broadcast(
             match_id,
             {
-                "type": "update",
-                "by": "user",
-                "move": {"r": r, "c": c},
-                "board": board,
-                "winner": winner,
-                "seq": seq,
+                "type": "update", "by": "user", 
+                "board": board, "winner": winner, "seq": seq,
             },
         )
 
         if winner:
-            await MatchService(ses).end_match(match_id, winner)
-            # end_match chỉ flush, nên commit để chốt
-            await ses.commit()
             return {"board": board, "winner": winner, "seq": seq}
 
-        # 2) AI chọn nước (bắt lỗi để không rơi coroutine)
+        # 2) AI chọn nước
         try:
             from app.models.ai import AIProfile
             ai = await ses.get(AIProfile, m.ai_id)
-            # truyền board mới nhất sau nước X
-            ar, ac = await AIService().get_move(board=board, turn="ai", ai=ai)
+            new_board_from_ai = await AIService().get_move(board=board, turn="ai", ai=ai)
+        
         except Exception as e:
             await manager.broadcast(match_id, {"type": "error", "message": str(e)})
-            await ses.commit()
             return {"board": board, "winner": None, "error": "AIService failed"}
 
-        # 3) AI đi (O) — bọc lỗi toạ độ bất hợp lệ
+        # 3) Lưu state của AI (O)
         try:
-            board, winner, seq = await bs.apply_ai_move(match_id, ar, ac, current_board=board)
+            board_after_ai, final_winner, final_seq = await bs.save_board_state(match_id, new_board_from_ai)
         except Exception as e:
-            await manager.broadcast(match_id, {"type": "error", "message": f"AI move invalid: {e}"})
-            await ses.commit()
-            return {"board": board, "winner": None, "error": "AI move invalid"}
+            await manager.broadcast(match_id, {"type": "error", "message": f"AI apply failed: {e}"})
+            return {"board": board, "winner": None, "error": "AI apply failed"}
 
-        # *** FIX QUAN TRỌNG: Commit TRƯỚC khi broadcast ***
+    
+
+        if final_winner:
+            await MatchService(ses).end_match(match_id, final_winner)
+
         await ses.commit()
 
         await manager.broadcast(
@@ -101,20 +114,17 @@ async def user_move(match_id: int, body: dict, ses: AsyncSession = Depends(get_s
             {
                 "type": "update",
                 "by": "ai",
-                "move": {"r": ar, "c": ac},
-                "board": board,
-                "winner": winner,
-                "seq": seq,
+               
+                "board": board_after_ai,
+                "winner": final_winner,
+                "seq": final_seq,
             },
         )
 
-        if winner:
-            await MatchService(ses).end_match(match_id, winner)
-            await ses.commit()
-
         return {
-            "board": board,
-            "winner": winner,
-            "ai_move": {"r": ar, "c": ac},
-            "seq": seq,
+            "board": board_after_ai,
+            "winner": final_winner,
+           
+            "seq": final_seq,
         }
+

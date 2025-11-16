@@ -1,4 +1,3 @@
-# app/inference.py
 import os
 import numpy as np
 import tensorflow as tf
@@ -52,3 +51,30 @@ def predict_policy(model, board_channels: np.ndarray) -> np.ndarray:
     preds = model.predict(board_channels, verbose=0)[0]
     preds = np.maximum(preds, 0.0)
     return preds
+
+# --- CÁC HÀM MỚI ---
+def apply_move_int(board_int: np.ndarray, r: int, c: int, stone_int: int) -> np.ndarray:
+    """Áp dụng nước đi (dạng số) vào bàn cờ (dạng số)."""
+    if not (0 <= r < BOARD_N and 0 <= c < BOARD_N):
+        raise ValueError("Move out of board")
+    if stone_int not in (1, -1):
+        raise ValueError("Invalid stone")
+    if board_int[r, c] != 0:
+        raise ValueError(f"Cell ({r},{c}) already occupied")
+    
+    nb = np.copy(board_int)
+    nb[r, c] = stone_int
+    return nb
+
+def board_to_strings(board_int: np.ndarray) -> list[list[str]]:
+    """Chuyển bàn cờ int8 {0,+1,-1} -> list[list[str]] ["","X","O"]"""
+    n = board_int.shape[0]
+    b_str = [["" for _ in range(n)] for _ in range(n)]
+    for r in range(n):
+        for c in range(n):
+            if board_int[r, c] == 1:
+                b_str[r][c] = "X"
+            elif board_int[r, c] == -1:
+                b_str[r][c] = "O"
+    return b_str
+

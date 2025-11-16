@@ -12,7 +12,7 @@ class AuthService:
         u = await self.repo.get_by_username(username)
         if not u or not bcrypt.checkpw(password.encode(), u.password_hash.encode()):
             raise ValueError("Invalid credentials")
-        payload = {"sub": u.id, "exp": datetime.datetime.utcnow() + datetime.timedelta(hours=12)}
+        payload = {"sub": u.id, "exp": datetime.datetime.now() + datetime.timedelta(hours=12)}
         return jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
 
     async def register(self, username: str, password: str, display_name: str | None) -> User:

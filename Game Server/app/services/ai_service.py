@@ -7,9 +7,10 @@ class AIService:
         self.base = base or settings.AI_SERVER_BASE
 
     async def get_move(self, *, board: list[list[str]], turn: str,
-                       ai: AIProfile) -> tuple[int,int]:
+                       ai: AIProfile) -> list[list[str]]: # Sửa kiểu trả về
         """
-        Gọi AIServer với thông tin model đã chọn.
+        Gọi AIServer.
+        AIServer sẽ tự áp dụng nước đi và trả về bàn cờ mới.
         """
         payload = {
             "board": board,
@@ -19,15 +20,14 @@ class AIService:
                 "level": ai.level.value,
                 "model_tag": ai.model_tag
             },
-            # --- THÊM DÒNG NÀY ĐỂ TUÂN THỦ "HỢP ĐỒNG" MỚI ---
-            # Trong chế độ chơi với máy, AI luôn là quân 'O'
             "ai_stone": "O"
         }
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post(f"{self.base}/suggest", json=payload)
         
-        # Dòng này sẽ báo lỗi 422 nếu payload sai -> giúp debug dễ hơn
-        r.raise_for_status() 
-        
+        r.raise_for_status()
         j = r.json()
-        return j["r"], j["c"]
+        
+        # Chỉ trả về bàn cờ
+        return j["board"]
+

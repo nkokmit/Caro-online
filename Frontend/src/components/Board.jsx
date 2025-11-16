@@ -5,7 +5,12 @@ export default function Board({ board, onCellClick, disabled }) {
   return (
     <div className="board" style={{ gridTemplateColumns: `repeat(${n}, var(--cell))` }}>
       {board.map((row, r) => row.map((v, c) => (
-        <Cell key={`${r}-${c}`} value={v} onClick={() => onCellClick(r,c)} disabled={disabled} />
+        <Cell 
+          key={`${r}-${c}`} 
+          value={v} 
+          onClick={() => onCellClick(r,c)} 
+          disabled={disabled}
+        />
       )))}
     </div>
   );

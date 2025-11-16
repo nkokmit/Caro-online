@@ -29,9 +29,6 @@ class MatchService:
         m = await self.mr.get(match_id)
         if not m:
             return
-        # Tùy schema thực tế; ví dụ:
-        # m.status: 'playing' | 'finished'
-        # m.winner: 'user' | 'ai' | 'draw'
         m.status = "finished"
         m.winner = winner
         await self.ses.flush()

@@ -9,9 +9,6 @@ class BoardRepo:
         q = (
             select(BoardState)
             .where(BoardState.match_id == match_id)
-            # --- SỬA LỖI Ở ĐÂY ---
-            # Sắp xếp theo `id` là cách duy nhất đảm bảo chính xác,
-            # vì `saved_at` có thể giống nhau khi commit 2 bản ghi cùng lúc.
             .order_by(desc(BoardState.id)) 
             .limit(1)
         )

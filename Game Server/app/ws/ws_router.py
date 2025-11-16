@@ -10,7 +10,6 @@ async def ws_match(websocket: WebSocket, match_id: int = Query(...)):
     await manager.connect(match_id, websocket)
     try:
         while True:
-            # đọc text (ping từ client). Nếu 60s không có gì thì lặp tiếp
             try:
                 await asyncio.wait_for(websocket.receive_text(), timeout=60)
             except asyncio.TimeoutError:

@@ -1,13 +1,15 @@
-from pydantic import BaseModel, Field
-from typing import Literal
+# app/schemas/board.py
+from pydantic import BaseModel, Field, model_validator
+from typing import List, Literal
 
-class Move(BaseModel):
-    r: int = Field(ge=0)
-    c: int = Field(ge=0)
-    stone: Literal["X", "O"]  # X: user, O: ai
+Cell = Literal["", "X", "O"]
 
-class BoardStateOut(BaseModel):
-    match_id: int
-    size: int
-    board: list[list[str]]  # "", "X", "O"
-    turn: Literal["user","ai"]
+class BoardSubmitIn(BaseModel):
+    board: List[List[Cell]]  # nguyên board sau khi user đã đặt X
+
+    @model_validator(mode="after")
+    def square_and_size(self):
+        n = len(self.board)
+        if n == 0 or any(len(r) != n for r in self.board):
+            raise ValueError("board must be square NxN")
+        return self

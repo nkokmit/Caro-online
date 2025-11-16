@@ -39,3 +39,24 @@ def check_winner(board: list[list[Stone]], need: int = 5) -> str | None:
     if all(cell != "" for row in board for cell in row):
         return "draw"
     return None
+
+# --- HÀM MỚI BỊ THIẾU ---
+def infer_turn_from_board(board: list[list[Stone]]) -> Literal["user", "ai"]:
+    """
+    Suy luận lượt đi kế: nếu số X == số O -> X (user) đi,
+    ngược lại (số X > số O) -> O (ai) đi.
+    """
+    cnt_x = 0
+    cnt_o = 0
+    for row in board:
+        for cell in row:
+            if cell == "X":
+                cnt_x += 1
+            elif cell == "O":
+                cnt_o += 1
+    
+    # X luôn đi trước
+    if cnt_x == cnt_o:
+        return "user"  # Lượt của X
+    else:
+        return "ai"    # Lượt của O
